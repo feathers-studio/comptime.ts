@@ -697,6 +697,7 @@ describe("comptime", () => {
 			n.set('foo', 'bar');
 			export const o = new Uint8Array([1,2,3]);
 			export const p = { foo: 'bar', baz: 42n };
+			export const q = { ["__proto__"]: -0 };
 		`,
 		);
 		await file(
@@ -708,7 +709,7 @@ describe("comptime", () => {
 		);
 		const expected = `
 			
-			export const obj = ({"a": null, "b": undefined, "c": true, "d": false, "e": 42, "f": Infinity, "g": -Infinity, "h": NaN, "i": 42n, "j": "hello", "k": [1, true, null, undefined, "hello", 42n], "l": new Date(0), "m": new Set([42]), "n": new Map([["foo", "bar"]]), "o": new Uint8Array([1, 2, 3]), "p": ({"foo": "bar", "baz": 42n})});
+			export const obj = ({"a": null, "b": undefined, "c": true, "d": false, "e": 42, "f": Infinity, "g": -Infinity, "h": NaN, "i": 42n, "j": "hello", "k": [1, true, null, undefined, "hello", 42n], "l": new Date(0), "m": new Set([42]), "n": new Map([["foo", "bar"]]), "o": new Uint8Array([1, 2, 3]), "p": ({"foo": "bar", "baz": 42n}), "q": ({["__proto__"]: -0})});
 		`;
 		const result = await getCompiled("importer.ts");
 		expect(result).toEqual(expected);

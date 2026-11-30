@@ -3,7 +3,7 @@ export function formatResolvedValue(resolved: unknown): string {
 	const t = typeof resolved;
 	if (resolved === undefined || t === "undefined") return "undefined";
 	if (t === "boolean") return resolved ? "true" : "false";
-	if (t === "number") return String(resolved);
+	if (t === "number") return resolved === 0 && 1 / resolved < 0 ? "-0" : String(resolved);
 	if (t === "bigint") return String(resolved) + "n";
 	if (t === "string") return JSON.stringify(resolved);
 	if (Array.isArray(resolved)) return "[" + resolved.map(formatResolvedValue).join(", ") + "]";
@@ -40,7 +40,7 @@ export function formatResolvedValue(resolved: unknown): string {
 		return (
 			"({" +
 			Object.entries(resolved)
-				.map(([k, v]) => formatResolvedValue(k) + ": " + formatResolvedValue(v))
+				.map(([k, v]) => (k === "__proto__" ? '["__proto__"]' : formatResolvedValue(k)) + ": " + formatResolvedValue(v))
 				.join(", ") +
 			"})"
 		);
