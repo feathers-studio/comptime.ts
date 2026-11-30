@@ -736,6 +736,11 @@ describe("comptime", () => {
 			async am() { return 2; },
 			*g() { yield 3; },
 			async *ag() { yield 4; },
+			"a b"() { return 5; },
+			0() { return 6; },
+			async "x y"() { return 7; },
+			*"g h"() { yield 8; },
+			async *"i j"() { yield 9; },
 		};
 
 		const roundTrip = new Function(`return ${formatResolvedValue(object)}`)() as typeof object;
@@ -744,6 +749,11 @@ describe("comptime", () => {
 		await expect(roundTrip.am()).resolves.toBe(2);
 		expect(roundTrip.g().next().value).toBe(3);
 		await expect(roundTrip.ag().next()).resolves.toEqual({ value: 4, done: false });
+		expect(roundTrip["a b"]()).toBe(5);
+		expect(roundTrip[0]()).toBe(6);
+		await expect(roundTrip["x y"]()).resolves.toBe(7);
+		expect(roundTrip["g h"]().next().value).toBe(8);
+		await expect(roundTrip["i j"]().next()).resolves.toEqual({ value: 9, done: false });
 	});
 
 	it("should serialise functions to their definition", async () => {

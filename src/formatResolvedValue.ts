@@ -56,7 +56,7 @@ export function formatResolvedValue(resolved: unknown): string {
 function formatFunction(resolved: Function): string {
 	const source = resolved.toString();
 	const conciseMethod = source.match(
-		/^(async\s*)?(\*\s*)?[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*\s*(\([\s\S]*)$/u,
+		/^(async\s*)?(\*\s*)?(?:[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\d+)\s*(\([\s\S]*)$/u,
 	);
 	if (!conciseMethod) return source;
 
