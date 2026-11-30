@@ -6,7 +6,11 @@ export function formatResolvedValue(resolved: unknown): string {
 	if (t === "number") return resolved === 0 && 1 / resolved < 0 ? "-0" : String(resolved);
 	if (t === "bigint") return String(resolved) + "n";
 	if (t === "string") return JSON.stringify(resolved);
-	if (Array.isArray(resolved)) return "[" + resolved.map(formatResolvedValue).join(", ") + "]";
+	if (Array.isArray(resolved)) {
+		const items = resolved.map(formatResolvedValue).join(", ");
+		const trailingHole = resolved.length > 0 && !(resolved.length - 1 in resolved);
+		return "[" + items + (trailingHole ? "," : "") + "]";
+	}
 	if (resolved instanceof Date) return "new Date(" + resolved.getTime() + ")";
 	if (resolved instanceof Set) return "new Set([" + [...resolved.values()].map(formatResolvedValue).join(", ") + "])";
 	if (resolved instanceof Map)
@@ -44,7 +48,18 @@ export function formatResolvedValue(resolved: unknown): string {
 				.join(", ") +
 			"})"
 		);
-	if (typeof resolved === "function") return resolved.toString();
+	if (typeof resolved === "function") return formatFunction(resolved);
 	if (typeof resolved === "symbol") throw new Error("Cannot emit symbol values at comptime");
 	throw new Error(`Cannot emit value at comptime: ${String(resolved)}`);
+}
+
+function formatFunction(resolved: Function): string {
+	const source = resolved.toString();
+	const conciseMethod = source.match(
+		/^(async\s*)?(\*\s*)?[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*\s*(\([\s\S]*)$/u,
+	);
+	if (!conciseMethod) return source;
+
+	const [, asyncModifier, generator, rest] = conciseMethod;
+	return `${asyncModifier ? "async " : ""}function${generator ? "*" : ""} ${rest}`;
 }

@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterAll } from "bun:test";
 import { comptimeCompiler } from "../src/api.ts";
 import { formatPath } from "../src/resolve.ts";
 import { getComptimeReplacements } from "../src/comptime.ts";
+import { formatResolvedValue } from "../src/formatResolvedValue.ts";
 import MagicString from "magic-string";
 
 const randId = () => Math.random().toString(36).substring(2, 15);
@@ -713,6 +714,36 @@ describe("comptime", () => {
 		`;
 		const result = await getCompiled("importer.ts");
 		expect(result).toEqual(expected);
+	});
+
+	it("should preserve trailing array holes when serialising values", () => {
+		const sparse = [1, ,];
+		const empty = Array(2);
+
+		const sparseRoundTrip = new Function(`return ${formatResolvedValue(sparse)}`)() as unknown[];
+		const emptyRoundTrip = new Function(`return ${formatResolvedValue(empty)}`)() as unknown[];
+
+		expect(sparseRoundTrip.length).toBe(2);
+		expect(1 in sparseRoundTrip).toBe(false);
+		expect(emptyRoundTrip.length).toBe(2);
+		expect(0 in emptyRoundTrip).toBe(false);
+		expect(1 in emptyRoundTrip).toBe(false);
+	});
+
+	it("should serialise concise methods as valid functions", async () => {
+		const object = {
+			m() { return 1; },
+			async am() { return 2; },
+			*g() { yield 3; },
+			async *ag() { yield 4; },
+		};
+
+		const roundTrip = new Function(`return ${formatResolvedValue(object)}`)() as typeof object;
+
+		expect(roundTrip.m()).toBe(1);
+		await expect(roundTrip.am()).resolves.toBe(2);
+		expect(roundTrip.g().next().value).toBe(3);
+		await expect(roundTrip.ag().next()).resolves.toEqual({ value: 4, done: false });
 	});
 
 	it("should serialise functions to their definition", async () => {
