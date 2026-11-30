@@ -245,11 +245,12 @@ console.log(items.map(items =&gt; items.name));
 <p>Compiles to:</p>
 <pre><code class="language-ts">console.log([&quot;item1&quot;, &quot;item2&quot;, &quot;item3&quot;]);
 </code></pre>
+<p>The same applies to other import attributes, such as <code>comptime+text</code>, <code>comptime+bytes</code>, etc., as supported by your runtime.</p>
 <p>Since expressions are viral, the entire expression <code>items.map(...)</code> is evaluated at comptime. This is desirable in most cases, since some computation has moved to comptime. See <a href="#opting-out-of-comptime-virality">opting out of comptime virality</a> for how to avoid this if needed. You can also assign the imported value to a variable to embed the JSON data in your code instead.</p>
 <pre><code class="language-ts">import itemsJSON from &quot;./items.json&quot; with { type: &quot;comptime+json&quot; };
 const items = itemsJSON;
 </code></pre>
-<p>Here <code>itemsJSON</code> is replaced with the JSON data at comptime, but <code>items</code> remains a runtime variable. The same applies to other import attributes, such as <code>comptime+text</code>, <code>comptime+bytes</code>, etc., as supported by your runtime.</p>
+<p>Here <code>itemsJSON</code> is replaced with the JSON data at comptime, but <code>items</code> remains a runtime variable.</p>
 <h2>Running code after comptime evaluation</h2>
 <p>You can use the <code>comptime.defer()</code> function to run code after comptime evaluation of all modules.</p>
 <p>This could be used, for example, to emit collected CSS from <code>@emotion/css</code> at the end of the compilation process.</p>
