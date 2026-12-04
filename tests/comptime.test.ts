@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterAll } from "bun:test";
 import { comptimeCompiler } from "../src/api.ts";
 import { formatPath } from "../src/resolve.ts";
 import { getComptimeReplacements } from "../src/comptime.ts";
+import { formatResolvedValue } from "../src/formatResolvedValue.ts";
 import MagicString from "magic-string";
 
 const randId = () => Math.random().toString(36).substring(2, 15);
@@ -713,6 +714,45 @@ describe("comptime", () => {
 		`;
 		const result = await getCompiled("importer.ts");
 		expect(result).toEqual(expected);
+	});
+
+	it("should preserve trailing array holes when serialising values", () => {
+		expect(formatResolvedValue([1, ,])).toBe("[1, ,]");
+		expect(formatResolvedValue(Array(2))).toBe("[, ,]");
+	});
+
+	it("should serialise concise methods as valid functions", () => {
+		const object = {
+			m() { return 1; },
+			async am() { return 2; },
+			*g() { yield 3; },
+			async *ag() { yield 4; },
+			"a b"() { return 5; },
+			0() { return 6; },
+			async "x y"() { return 7; },
+			*"g h"() { yield 8; },
+			async *"i j"() { yield 9; },
+		};
+
+		expect(formatResolvedValue(object)).toBe(`({"0": function () {
+        return 6;
+      }, "m": function () {
+        return 1;
+      }, "am": async function () {
+        return 2;
+      }, "g": function* () {
+        yield 3;
+      }, "ag": async function* () {
+        yield 4;
+      }, "a b": function () {
+        return 5;
+      }, "x y": async function () {
+        return 7;
+      }, "g h": function* () {
+        yield 8;
+      }, "i j": async function* () {
+        yield 9;
+      }})`);
 	});
 
 	it("should serialise functions to their definition", async () => {
