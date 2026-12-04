@@ -717,20 +717,11 @@ describe("comptime", () => {
 	});
 
 	it("should preserve trailing array holes when serialising values", () => {
-		const sparse = [1, ,];
-		const empty = Array(2);
-
-		const sparseRoundTrip = new Function(`return ${formatResolvedValue(sparse)}`)() as unknown[];
-		const emptyRoundTrip = new Function(`return ${formatResolvedValue(empty)}`)() as unknown[];
-
-		expect(sparseRoundTrip.length).toBe(2);
-		expect(1 in sparseRoundTrip).toBe(false);
-		expect(emptyRoundTrip.length).toBe(2);
-		expect(0 in emptyRoundTrip).toBe(false);
-		expect(1 in emptyRoundTrip).toBe(false);
+		expect(formatResolvedValue([1, ,])).toBe("[1, ,]");
+		expect(formatResolvedValue(Array(2))).toBe("[, ,]");
 	});
 
-	it("should serialise concise methods as valid functions", async () => {
+	it("should serialise concise methods as valid functions", () => {
 		const object = {
 			m() { return 1; },
 			async am() { return 2; },
@@ -743,17 +734,25 @@ describe("comptime", () => {
 			async *"i j"() { yield 9; },
 		};
 
-		const roundTrip = new Function(`return ${formatResolvedValue(object)}`)() as typeof object;
-
-		expect(roundTrip.m()).toBe(1);
-		await expect(roundTrip.am()).resolves.toBe(2);
-		expect(roundTrip.g().next().value).toBe(3);
-		await expect(roundTrip.ag().next()).resolves.toEqual({ value: 4, done: false });
-		expect(roundTrip["a b"]()).toBe(5);
-		expect(roundTrip[0]()).toBe(6);
-		await expect(roundTrip["x y"]()).resolves.toBe(7);
-		expect(roundTrip["g h"]().next().value).toBe(8);
-		await expect(roundTrip["i j"]().next()).resolves.toEqual({ value: 9, done: false });
+		expect(formatResolvedValue(object)).toBe(`({"0": function () {
+        return 6;
+      }, "m": function () {
+        return 1;
+      }, "am": async function () {
+        return 2;
+      }, "g": function* () {
+        yield 3;
+      }, "ag": async function* () {
+        yield 4;
+      }, "a b": function () {
+        return 5;
+      }, "x y": async function () {
+        return 7;
+      }, "g h": function* () {
+        yield 8;
+      }, "i j": async function* () {
+        yield 9;
+      }})`);
 	});
 
 	it("should serialise functions to their definition", async () => {
