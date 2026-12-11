@@ -815,6 +815,33 @@ describe("comptime", () => {
 		expect(result).toEqual(expected);
 	});
 
+	it("should process files from referenced tsconfigs", async () => {
+		await file("tsconfig.json", `{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }`);
+		await file(
+			"tsconfig.app.json",
+			`{ "compilerOptions": { "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler" }, "include": ["src"] }`,
+		);
+		await file(
+			"src/foo.ts",
+			`
+			import { sum } from "../util.ts" with { type: "comptime" };
+			console.log(sum(1, 2));
+		`,
+		);
+		await file(
+			"util.ts",
+			`
+			export function sum(a: number, b: number) { return a + b; }
+		`,
+		);
+		const expected = `
+			
+			console.log(3);
+		`;
+		const result = await getCompiled("src/foo.ts");
+		expect(result).toEqual(expected);
+	});
+
 	it("should generate sourcemaps with valid sources", async () => {
 		await file(
 			"foo.ts",
