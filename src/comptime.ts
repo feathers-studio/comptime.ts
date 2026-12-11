@@ -309,29 +309,65 @@ export function getTsConfig(opts?: GetComptimeReplacementsOpts): {
 	}
 }
 
+// a solution-style tsconfig (`"files": []` with `"references"`, like create-vite generates) lists its files in the referenced configs
+export function getTsProjects(opts?: GetComptimeReplacementsOpts): ts.ParsedCommandLine[] {
+	const { configDir, tsConfig } = getTsConfig(opts);
+	const root = ts.parseJsonConfigFileContent(tsConfig, ts.sys, configDir);
+	const projects = [root];
+	const visited = new Set<string>();
+
+	const addReferences = (project: ts.ParsedCommandLine) => {
+		for (const reference of project.projectReferences ?? []) {
+			const configPath = ts.resolveProjectReferencePath(reference);
+			if (visited.has(configPath)) continue;
+			visited.add(configPath);
+
+			const { config, error } = ts.readConfigFile(configPath, ts.sys.readFile);
+			if (error) throw new Error("Could not read referenced tsconfig at " + configPath);
+			const referenced = ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(configPath), undefined, configPath);
+			projects.push(referenced);
+			addReferences(referenced);
+		}
+	};
+
+	addReferences(root);
+
+	if (projects.every(project => project.fileNames.length === 0)) {
+		console.warn("comptime: no input files found in the tsconfig at " + configDir + " or its references");
+	}
+
+	return projects;
+}
+
+// a file is only processed once if it's found in multiple projects
+// compiler options of the first instance of the file are used
+function getSourceFiles(projects: ts.ParsedCommandLine[]) {
+	const files = new Map<string, { sourceFile: ts.SourceFile; checker: ts.TypeChecker }>();
+	for (const project of projects) {
+		const program = ts.createProgram(project.fileNames, project.options);
+		const checker = program.getTypeChecker();
+		const inputs = new Set(project.fileNames.map(f => path.resolve(f)));
+		for (const sourceFile of program.getSourceFiles()) {
+			const resolved = path.resolve(sourceFile.fileName);
+			if (inputs.has(resolved) && !files.has(resolved)) files.set(resolved, { sourceFile, checker });
+		}
+	}
+	return files;
+}
+
 const logs = {
 	evalContext: w("comptime:eval"),
 };
 
 export async function getComptimeReplacements(opts?: Filterable<GetComptimeReplacementsOpts>): Promise<Replacements> {
-	const { configDir, tsConfig } = getTsConfig(opts);
-	const options = ts.parseJsonConfigFileContent(tsConfig, ts.sys, configDir);
-	const program = ts.createProgram(
-		options.fileNames.map(f => path.resolve(configDir, f)),
-		options.options,
-	);
-	const checker = program.getTypeChecker();
-
-	const allowedFiles = new Set(options.fileNames.map(f => path.resolve(f)));
+	const sourceFiles = getSourceFiles(getTsProjects(opts));
 	const filter = opts?.filter;
 
 	const deferQueue: Defer[] = [];
 
 	const replacements = Object.fromEntries(
 		await Promise.all(
-			program.getSourceFiles().map(async sourceFile => {
-				const resolved = path.resolve(sourceFile.fileName);
-				if (!allowedFiles.has(resolved)) return [resolved, []];
+			[...sourceFiles].map(async ([resolved, { sourceFile, checker }]) => {
 				if (isNodeModules(resolved)) return [resolved, []];
 				if (filter && !filter(resolved)) return [resolved, []];
 
@@ -540,22 +576,15 @@ export async function applyComptimeReplacements(
 	opts: Filterable<ApplyComptimeReplacementsOpts>,
 	replacements: Replacements,
 ) {
-	const { configDir, tsConfig } = getTsConfig(opts);
-	const options = ts.parseJsonConfigFileContent(tsConfig, ts.sys, configDir);
-	const program = ts.createProgram(
-		options.fileNames.map(f => path.resolve(configDir, f)),
-		options.options,
-	);
+	const { configDir } = getTsConfig(opts);
+	const sourceFiles = getSourceFiles(getTsProjects(opts));
 
 	const outdir = opts.outdir ?? path.join(configDir, "out");
 
-	const allowedFiles = new Set(options.fileNames.map(f => path.resolve(f)));
 	const filter = opts?.filter;
 
 	await Promise.all(
-		program.getSourceFiles().map(async sourceFile => {
-			const resolved = path.resolve(sourceFile.fileName);
-			if (!allowedFiles.has(resolved)) return;
+		[...sourceFiles].map(async ([resolved, { sourceFile }]) => {
 			if (isNodeModules(resolved)) return;
 			if (filter && !filter(resolved)) return;
 
