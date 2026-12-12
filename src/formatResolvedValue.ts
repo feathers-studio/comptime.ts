@@ -1,3 +1,5 @@
+import * as ts from "typescript";
+
 export function formatResolvedValue(resolved: unknown): string {
 	if (resolved === null) return "null";
 	const t = typeof resolved;
@@ -40,11 +42,52 @@ export function formatResolvedValue(resolved: unknown): string {
 		return (
 			"({" +
 			Object.entries(resolved)
-				.map(([k, v]) => (k === "__proto__" ? '["__proto__"]' : formatResolvedValue(k)) + ": " + formatResolvedValue(v))
+				.map(([k, v]) => {
+					// emit the method's own source to preserve method semantics instead of rewriting it as a function expression
+					// `super` access works in a method, and methods don't get `prototype`
+					if (typeof v === "function" && v.name === k && isMethod(v.toString())) return formatMethod(v);
+					return (k === "__proto__" ? '["__proto__"]' : formatResolvedValue(k)) + ": " + formatResolvedValue(v);
+				})
 				.join(", ") +
 			"})"
 		);
-	if (typeof resolved === "function") return resolved.toString();
+	if (typeof resolved === "function") return formatFunction(resolved);
 	if (typeof resolved === "symbol") throw new Error("Cannot emit symbol values at comptime");
 	throw new Error(`Cannot emit value at comptime: ${String(resolved)}`);
+}
+
+// `new Function` only compiles the source to check its syntax
+function compiles(body: string): boolean {
+	try {
+		new Function(body);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+// the newline ends a trailing line comment before the closing bracket
+const isExpression = (source: string) => compiles("return (" + source + "\n);");
+const isMethod = (source: string) => !isExpression(source) && compiles("return ({" + source + "\n});");
+
+function parseMember(source: string): ts.ObjectLiteralElementLike {
+	const file = ts.createSourceFile("method.js", "({" + source + "\n})", ts.ScriptTarget.Latest);
+	const statement = file.statements[0] as ts.ExpressionStatement;
+	const object = (statement.expression as ts.ParenthesizedExpression).expression as ts.ObjectLiteralExpression;
+	return object.properties[0]!;
+}
+
+function formatMethod(fn: Function): string {
+	const source = fn.toString();
+	const member = parseMember(source);
+	if (!ts.isMethodDeclaration(member)) throw new Error(`Cannot emit getter or setter at comptime: ${fn.name}`);
+	if (ts.isComputedPropertyName(member.name)) throw new Error(`Cannot emit method with a computed name at comptime: ${fn.name}`);
+	return source;
+}
+
+function formatFunction(fn: Function): string {
+	const source = fn.toString();
+	if (isExpression(source)) return source;
+	if (isMethod(source)) return "({" + formatMethod(fn) + "})[" + JSON.stringify(fn.name) + "]";
+	throw new Error(`Cannot emit function at comptime: ${source}`);
 }

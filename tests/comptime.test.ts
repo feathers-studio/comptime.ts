@@ -733,6 +733,69 @@ describe("comptime", () => {
 		expect(result).toEqual(expected);
 	});
 
+	it("should serialise async arrow functions to their definition", async () => {
+		await file(
+			"foo.ts",
+			`
+			import { comptime } from "comptime.ts" with { type: "comptime" };
+			export const fn = comptime(async (x: number) => x);
+		`,
+		);
+		const expected = `
+			
+			export const fn = async (x) => x;
+		`;
+		const result = await getCompiled("foo.ts");
+		expect(result).toEqual(expected);
+	});
+
+	it("should serialise methods in objects as methods", async () => {
+		await file(
+			"foo.ts",
+			`
+			import { comptime } from "comptime.ts" with { type: "comptime" };
+			export const obj = comptime({ a: 1, m() { return 1; }, async am() { return 2; }, *g() { yield 3; }, "a b"() { return 4; } });
+		`,
+		);
+		const expected = `
+			
+			export const obj = ({"a": 1, m() { return 1; }, async am() { return 2; }, *g() { yield 3; }, "a b"() { return 4; }});
+		`;
+		const result = await getCompiled("foo.ts");
+		expect(result).toEqual(expected);
+	});
+
+	it("should serialise methods outside their object", async () => {
+		await file(
+			"foo.ts",
+			`
+			import { comptime } from "comptime.ts" with { type: "comptime" };
+			const obj = { async m() { return 1; } };
+			export const fn = comptime(obj.m);
+			export const renamed = comptime({ x: obj.m });
+		`,
+		);
+		const expected = `
+			
+			const obj = { async m() { return 1; } };
+			export const fn = ({async m() { return 1; }})["m"];
+			export const renamed = ({"x": ({async m() { return 1; }})["m"]});
+		`;
+		const result = await getCompiled("foo.ts");
+		expect(result).toEqual(expected);
+	});
+
+	it("should throw when serialising a getter", async () => {
+		await file(
+			"foo.ts",
+			`
+			import { comptime } from "comptime.ts" with { type: "comptime" };
+			export const fn = comptime(Object.getOwnPropertyDescriptor({ get x() { return 1; } }, "x")!.get);
+		`,
+		);
+		return expect(getCompiled("foo.ts")).rejects.toThrow();
+	});
+
 	it("should serialise classes to their definition", async () => {
 		await file(
 			"foo.ts",
