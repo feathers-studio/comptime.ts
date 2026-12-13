@@ -715,6 +715,28 @@ describe("comptime", () => {
 		expect(result).toEqual(expected);
 	});
 
+	it("should serialise arrays with holes", async () => {
+		await file(
+			"foo.ts",
+			`
+			import { comptime } from "comptime.ts" with { type: "comptime" };
+			export const a = comptime([1, , ]);
+			export const b = comptime(Array(2));
+			export const c = comptime([1, , 3]);
+			export const d = comptime([]);
+		`,
+		);
+		const expected = `
+			
+			export const a = [1, ,];
+			export const b = [, ,];
+			export const c = [1, , 3];
+			export const d = [];
+		`;
+		const result = await getCompiled("foo.ts");
+		expect(result).toEqual(expected);
+	});
+
 	it("should serialise functions to their definition", async () => {
 		await file(
 			"foo.ts",
