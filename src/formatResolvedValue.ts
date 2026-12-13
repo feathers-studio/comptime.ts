@@ -8,7 +8,7 @@ export function formatResolvedValue(resolved: unknown): string {
 	if (t === "number") return resolved === 0 && 1 / resolved < 0 ? "-0" : String(resolved);
 	if (t === "bigint") return String(resolved) + "n";
 	if (t === "string") return JSON.stringify(resolved);
-	if (Array.isArray(resolved)) return "[" + resolved.map(formatResolvedValue).join(", ") + "]";
+	if (Array.isArray(resolved)) return formatArray(resolved);
 	if (resolved instanceof Date) return "new Date(" + resolved.getTime() + ")";
 	if (resolved instanceof Set) return "new Set([" + [...resolved.values()].map(formatResolvedValue).join(", ") + "])";
 	if (resolved instanceof Map)
@@ -54,6 +54,16 @@ export function formatResolvedValue(resolved: unknown): string {
 	if (typeof resolved === "function") return formatFunction(resolved);
 	if (typeof resolved === "symbol") throw new Error("Cannot emit symbol values at comptime");
 	throw new Error(`Cannot emit value at comptime: ${String(resolved)}`);
+}
+
+// Array#join leaves a trailing hole as a trailing comma, which is ignored by JavaScript, so an additional comma is required
+// [ 1, , 1 ] becomes [1, , 1], but [ 1, 0, ] becomes [ 1, 0, ] in the naive approach, where the trailing hole is ignored
+// we check if the last element is a hole and add a trailing comma if necessary
+function formatArray(array: unknown[]): string {
+	const items = array.map(formatResolvedValue).join(", ");
+	const last = array.length - 1;
+	const endsWithHole = last >= 0 && !Object.hasOwn(array, last);
+	return "[" + items + (endsWithHole ? "," : "") + "]";
 }
 
 // `new Function` only compiles the source to check its syntax
